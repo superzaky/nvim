@@ -71,18 +71,31 @@ return {
                         })
                     end,
 
-                    -- Specific configuration for OmniSharp
+                    -- Specific configuration for OmniSharp (VS Code parity setup)
                     ["omnisharp"] = function()
                         lspconfig.omnisharp.setup({
                             capabilities = capabilities,
                             -- On Windows, 'OmniSharp' (with capital O and S) is the standard cmd name
                             cmd = { "OmniSharp" }, 
                             root_dir = lspconfig.util.root_pattern("*.sln", "*.csproj", ".git"),
-                            -- Optimizations for C# development
+                            
+                            -- Roslyn & Analysis settings for real-time background error reporting
                             enable_roslyn_analyzers = true,
                             organize_imports_on_format = true,
                             enable_import_completion = true,
-                            analyze_open_documents_only = true,
+                            analyze_open_documents_only = false, -- Analyzes whole project/solution like VS Code
+                            enable_ms_build_load_projects_on_demand = false,
+
+                            settings = {
+                                FormattedFB = {
+                                    enable = true,
+                                },
+                                RoslynExtensionsOptions = {
+                                    enableDecompilationSupport = true,
+                                    enableAnalyzersSupport = true,
+                                    enableImportCompletion = true,
+                                },
+                            },
                         })
                     end,
 
@@ -116,13 +129,18 @@ return {
                     vim.keymap.set('n', '<leader>ca', vim.lsp.buf.code_action, opts)
                     vim.keymap.set('n', '<leader>rn', vim.lsp.buf.rename, opts)
 
+                    -- Diagnostic Floating Box & Line Navigation Keymaps
+                    vim.keymap.set('n', '<leader>e', vim.diagnostic.open_float, opts)
+                    vim.keymap.set('n', '[d', vim.diagnostic.goto_prev, opts)
+                    vim.keymap.set('n', ']d', vim.diagnostic.goto_next, opts)
+
                     -- Telescope LSP Pickers
                     local builtin = require('telescope.builtin')
                     vim.keymap.set('n', 'gr', builtin.lsp_references, opts)
                     vim.keymap.set('n', 'gi', builtin.lsp_implementations, opts)
                     vim.keymap.set('n', 'gs', builtin.lsp_document_symbols, opts)
 
-                    --  Document Highlight Logic
+                    -- Document Highlight Logic
                     if client and client.supports_method("textDocument/documentHighlight") then
                         local highlight_augroup = vim.api.nvim_create_augroup("lsp-highlight", { clear = false })
                         
@@ -141,8 +159,18 @@ return {
                 end,
             })
 
-            -- 5. Set the Highlight Colors (Visuals)
-            -- This makes the background of the occurrences subtle but visible
+            -- 5. Diagnostic UI Configuration (Red Underlines, Virtual Text, & Gutter Signs)
+            vim.diagnostic.config({
+                virtual_text = {
+                    prefix = '●',
+                },
+                signs = true,
+                underline = true,
+                update_in_insert = false,
+                severity_sort = true,
+            })
+
+            -- 6. Set Highlight Colors
             vim.api.nvim_set_hl(0, "LspReferenceText", { bg = "#3e4452", underline = true })
             vim.api.nvim_set_hl(0, "LspReferenceRead", { bg = "#3e4452", underline = true })
             vim.api.nvim_set_hl(0, "LspReferenceWrite", { bg = "#3e4452", bold = true, underline = true })

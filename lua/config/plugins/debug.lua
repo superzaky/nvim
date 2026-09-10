@@ -31,38 +31,77 @@ return {
             }
         }
 
-        -- Helper function to Build and then Debug
-        local function build_and_debug()
-            local session = dap.session()
-            -- If a debug session is already running, terminate it first
-            -- This unlocks the DLL so 'dotnet build' can succeed
-            if session then
-                print("Terminating existing debug session...")
-                dap.terminate(nil, nil, function()
-                    -- We use the termination callback to ensure 
-                    -- the process has fully exited before building
-                    build_and_debug() 
-                end)
-                return
-            end
+        -- Track build state to prevent double execution loops
+        local pending_rebuild = false
 
+        -- Helper function to Build, Capture Errors, and Debug
+        local function start_build()
             print("Building project...")
-            vim.fn.jobstart("dotnet build", {
+            
+            -- Clear previous quickfix list
+            vim.fn.setqflist({})
+            
+            vim.fn.jobstart("dotnet build /property:GenerateFullPaths=true /consoleloggerparameters:NoSummary", {
+                stdout_buffered = true,
+                stderr_buffered = true,
+                on_stdout = function(_, data)
+                    if data then
+                        for _, line in ipairs(data) do
+                            -- Parse build error lines into Neovim Quickfix window
+                            if line:match("error CS") or line:match("Build FAILED") then
+                                vim.fn.setqflist({}, 'a', { lines = { line } })
+                            end
+                        end
+                    end
+                end,
                 on_exit = function(_, code)
                     if code == 0 then
                         print("Build successful! Starting debugger...")
                         dap.continue()
                     else
-                        print("Build FAILED. Debugger aborted. (Is the app still running elsewhere?)")
+                        print("Build FAILED. Opening Quickfix window with errors...")
+                        vim.cmd("copen") -- Open Quickfix list automatically on build failure
                     end
                 end
             })
         end
 
-        -- 3. Debugging Keymaps
+        local function build_and_debug()
+            local session = dap.session()
+            if session then
+                print("Terminating existing debug session...")
+                pending_rebuild = true
+                dap.terminate()
+            else
+                start_build()
+            end
+        end
+
+        -- 3. Trigger rebuild automatically once session fully terminates
+        dap.listeners.after.event_terminated["rebuild_on_terminate"] = function()
+            if pending_rebuild then
+                pending_rebuild = false
+                -- 500ms delay gives Windows filesystem time to release DLL file locks
+                vim.defer_fn(function()
+                    start_build()
+                end, 500)
+            end
+        end
+
+        dap.listeners.after.event_exited["rebuild_on_terminate"] = function()
+            if pending_rebuild then
+                pending_rebuild = false
+                vim.defer_fn(function()
+                    start_build()
+                end, 500)
+            end
+        end
+
+        -- 4. Debugging Keymaps
         vim.keymap.set('n', '<F5>', build_and_debug, { desc = "Debug: Build and Start/Restart" })
         
         vim.keymap.set('n', '<F4>', function()
+            pending_rebuild = false
             dap.terminate()
             dapui.close()
         end, { desc = "Debug: Stop and Close UI" })
@@ -77,23 +116,22 @@ return {
         vim.keymap.set('n', '<leader>di', function() require("dap.ui.widgets").hover() end, { desc = "Debug: Hover Info" })
         vim.keymap.set('n', '<leader>de', function() require("dapui").eval() end, { desc = "Debug: Evaluate Under Cursor" })
         
-        -- 4. UI Setup
+        -- 5. UI Setup
         dapui.setup()
         
-        -- 5. Automate Opening/Closing Windows
+        -- 6. Automate Opening/Closing Windows
         dap.listeners.after.event_initialized["dapui_config"] = function()
             dapui.open()
         end
 
-        local doc_listeners = dap.listeners.before
-        doc_listeners.event_terminated["dapui_config"] = function()
+        dap.listeners.before.event_terminated["dapui_config"] = function()
             dapui.close()
         end
-        doc_listeners.event_exited["dapui_config"] = function()
+        dap.listeners.before.event_exited["dapui_config"] = function()
             dapui.close()
         end
 
-        -- 6. Custom Python Configurations
+        -- 7. Custom Python Configurations
         dap.configurations.python = {
             {
                 type = 'python',
@@ -120,7 +158,7 @@ return {
             }
         }
 
-        -- 7. Custom .NET Configurations (Robust Windows Path Handling)
+        -- 8. Custom .NET Configurations (Robust Windows Path Handling)
         dap.configurations.cs = {
             {
                 type = "coreclr",
@@ -165,7 +203,7 @@ return {
                     local content_root = cwd
 
                     -- Smart layout processing logic to stop path double-appending loops
-                    if not cwd:match("YOUR_APP_NAME_HERE$") then
+                    if not cwd:match("YOUR_APP_NAME_HERE") then
                         content_root = cwd .. "\\YOUR_APP_NAME_HERE"
                     end
 
