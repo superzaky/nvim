@@ -172,8 +172,8 @@ return {
                     end
 
                     local paths_to_check = {
-                        cwd .. '\\YOUR_APP_NAME_HERE\\bin\\Debug\\net8.0\\YOUR_APP_NAME_HERE.dll',
-                        cwd .. '\\bin\\Debug\\net8.0\\YOUR_APP_NAME_HERE.dll'
+                        cwd .. '\\YOUR_APP_NAME_HERE\\bin\\Debug\\net11.0\\YOUR_APP_NAME_HERE.dll',
+                        cwd .. '\\bin\\Debug\\net11.0\\YOUR_APP_NAME_HERE.dll'
                     }
 
                     for _, p in ipairs(paths_to_check) do
@@ -183,7 +183,7 @@ return {
                         end
                     end
 
-                    return to_win(vim.fn.input('Path to DLL: ', cwd .. '\\bin\\Debug\\net8.0\\', 'file'))
+                    return to_win(vim.fn.input('Path to DLL: ', cwd .. '\\bin\\Debug\\net11.0\\', 'file'))
                 end,
                 cwd = function()
                     return vim.fn.getcwd():gsub("/", "\\")
